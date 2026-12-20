@@ -1,4 +1,7 @@
+// Experts constructs its OpenAI client as soon as the module is imported.
+import './environment.js';
 import { Assistant } from 'experts';
+import * as tf from '@tensorflow/tfjs';
 import OpenAI from 'openai';
 import { MultiAgentQLearning } from './qlearning.js';
 import { refinedWordLists } from './refinedWordLists.js';
@@ -28,17 +31,7 @@ class PFCAssistant extends Assistant {
   }
 }
 
-// Factory function to create an assistant
-const createAssistant = async (config) => {
-  try {
-    const assistant = await Assistant.create(config);
-    return new PFCAssistant(assistant);
-  } catch (error) {
-    throw new Error(`Error creating ${config.name}: ${error.message}`);
-  }
-};
-
-// DLPFCAssistant example
+// The specialists use chat completions directly and need only local configuration.
 class DLPFCAssistant extends PFCAssistant {
   static async createInstance() {
     const config = {
@@ -48,11 +41,10 @@ class DLPFCAssistant extends PFCAssistant {
       tools: [{ type: 'code_interpreter' }, { type: 'file_search' }],
       temperature: 0.7,
     };
-    return createAssistant(config);
+    return new this(config);
   }
 }
 
-// Repeat for VMPFCAssistant, OFC, MPFC, ACC, and QLearningAssistant
 class VMPFCAssistant extends PFCAssistant {
   static async createInstance() {
     const config = {
@@ -62,7 +54,7 @@ class VMPFCAssistant extends PFCAssistant {
       tools: [{ type: 'code_interpreter' }, { type: 'file_search' }],
       temperature: 0.7,
     };
-    return createAssistant(config);
+    return new this(config);
   }
 }
 
@@ -75,7 +67,7 @@ class OFCAssistant extends PFCAssistant {
       tools: [{ type: 'code_interpreter' }, { type: 'file_search' }],
       temperature: 0.7,
     };
-    return createAssistant(config);
+    return new this(config);
   }
 }
 
@@ -88,7 +80,7 @@ class MPFCAssistant extends PFCAssistant {
       tools: [{ type: 'code_interpreter' }, { type: 'file_search' }],
       temperature: 0.7,
     };
-    return createAssistant(config);
+    return new this(config);
   }
 }
 
@@ -101,20 +93,13 @@ class ACCAssistant extends PFCAssistant {
       tools: [{ type: 'code_interpreter' }, { type: 'file_search' }],
       temperature: 0.7,
     };
-    return createAssistant(config);
+    return new this(config);
   }
 }
 
 class QLearningAssistant extends PFCAssistant {
   static async createInstance() {
-    const config = {
-      name: "Q-Learning Assistant",
-      instructions: `You are an expert in reinforcement learning and prefrontal cortex functions. Analyze inputs to provide strategies for decision-making and learning in multi-agent environments. Focus on how agents representing different PFC regions can learn optimal policies through trial and error. Provide insights on exploration vs exploitation, value function approximation, and policy improvement in the context of PFC functions.`,
-      model: "gpt-4o-mini-2024-07-18",
-      tools: [{ type: "code_interpreter" }, { type: "file_search" }],
-      temperature: 0.7,
-    };
-    return createAssistant(config);
+    return new this();
   }
 
   constructor(existingAssistant = null) {
@@ -129,18 +114,11 @@ class QLearningAssistant extends PFCAssistant {
   }
 
   async analyze(input, otherAgentOutputs) {
-    try {
-      const state = this.preprocessInput(input, otherAgentOutputs);
-      const actions = await this.qlearning.act(state);
-      const combinedOutput = this.combineOutputs(otherAgentOutputs, actions);
-      const nextState = this.simulateEnvironment(state, actions);
-      const reward = this.calculateReward(state, actions, nextState, combinedOutput);
-      await this.qlearning.learn(state, actions, reward, nextState);
-      return combinedOutput;
-    } catch (error) {
-      console.error("Error in QLearningAssistant.analyze:", error);
-      throw error;
-    }
+    if (otherAgentOutputs === undefined) return this.processInput(input);
+    const state = this.preprocessInput(input, otherAgentOutputs);
+    // Inference only. Requests never train the shared model or retain per-request tensors.
+    const actions = tf.tidy(() => Array.from(this.qlearning.qNetworkOnline.predict(state).dataSync()));
+    return this.combineOutputs(otherAgentOutputs, actions);
   }
 
   preprocessInput(input, otherAgentOutputs) {
@@ -233,7 +211,7 @@ class QLearningAssistant extends PFCAssistant {
   extractACCFeatures(features, tokens, wordCount) {
     features.conflictLevel = this.countWordsFromList(tokens, refinedWordLists.conflict) / wordCount;
     features.errorLikelihood = this.countWordsFromList(tokens, refinedWordLists.error) / wordCount;
-    features.taskDifficulty = features.taskComplexity;
+    features.taskDifficulty = Math.min(wordCount / 20, 1);
     features.performanceFeedback = this.countWordsFromList(tokens, refinedWordLists.feedback) / wordCount;
     features.adaptationRequired = this.countWordsFromList(tokens, refinedWordLists.adaptation) / wordCount;
   }
@@ -257,23 +235,13 @@ class QLearningAssistant extends PFCAssistant {
   }
 
   combineOutputs(otherAgentOutputs, actions) {
-    const weights = actions.map(action => Math.exp(action));
-    const totalWeight = weights.reduce((a, b) => a + b, 0);
-    const normalizedWeights = totalWeight > 0 ? weights.map(w => w / totalWeight) : weights.map(() => 1 / weights.length);
-    const regionOrder = ['DLPFC', 'VMPFC', 'OFC', 'MPFC', 'ACC'];
-    const sortedRegions = regionOrder.sort((a, b) => normalizedWeights[regionOrder.indexOf(b)] - normalizedWeights[regionOrder.indexOf(a)]);
-    let output = "Integrated PFC Analysis and Action Plan\n\n";
-    output += "1. Situation Overview:\n";
-    output += this.generateSituationOverview(otherAgentOutputs, sortedRegions);
-    output += "\n\n2. Key Considerations:\n";
-    output += this.generateKeyConsiderations(otherAgentOutputs, sortedRegions);
-    output += "\n\n3. Action Steps:\n";
-    output += this.generateActionSteps(otherAgentOutputs, sortedRegions);
-    output += "\n\n4. Potential Challenges:\n";
-    output += this.generatePotentialChallenges(otherAgentOutputs, sortedRegions);
-    output += "\n\n5. Long-term Outlook:\n";
-    output += this.generateLongTermOutlook(otherAgentOutputs, sortedRegions);
-    return output;
+    // Keep each score attached to its region when sorting. The overview quotes the
+    // replies without adding predictions about the person or their future outcomes.
+    const sortedRegions = Object.keys(otherAgentOutputs)
+      .map((region, i) => ({ region, score: actions[i] }))
+      .sort((a, b) => b.score - a.score)
+      .map(entry => entry.region);
+    return this.generateSituationOverview(otherAgentOutputs, sortedRegions);
   }
 
   generateSituationOverview(otherAgentOutputs, sortedRegions) {
@@ -402,7 +370,13 @@ class QLearningAssistant extends PFCAssistant {
   }
 
   async initialize() {
-    this.agents = await createAssistants();
+    this.agents = {
+      DLPFC: await DLPFCAssistant.createInstance(),
+      VMPFC: await VMPFCAssistant.createInstance(),
+      OFC: await OFCAssistant.createInstance(),
+      MPFC: await MPFCAssistant.createInstance(),
+      ACC: await ACCAssistant.createInstance(),
+    };
   }
 
   async processInput(input) {
@@ -427,39 +401,15 @@ class QLearningAssistant extends PFCAssistant {
   }
 }
 
-// Ensure you export the class if it's in a separate file
 export { QLearningAssistant };
 
-// In createAssistants function
 const createAssistants = async () => {
-  try {
-    const dlpfc = await DLPFCAssistant.createInstance();
-    const vmpfc = await VMPFCAssistant.createInstance();
-    const ofc = await OFCAssistant.createInstance();
-    const mpfc = await MPFCAssistant.createInstance();
-    const acc = await ACCAssistant.createInstance();
-    const qlearning = await QLearningAssistant.createInstance(); // Ensure this is correct
-    return {
-      DLPFC: dlpfc,
-      VMPFC: vmpfc,
-      OFC: ofc,
-      MPFC: mpfc,
-      ACC: acc,
-      QLearning: async (input) => {
-        const otherAgentOutputs = {
-          DLPFC: await dlpfc.analyze(input),
-          VMPFC: await vmpfc.analyze(input),
-          OFC: await ofc.analyze(input),
-          MPFC: await mpfc.analyze(input),
-          ACC: await acc.analyze(input),
-        };
-        return qlearning.analyze(input, otherAgentOutputs);
-      },
-    };
-  } catch (error) {
-    console.error("Error creating assistants:", error);
-    throw error;
-  }
+  const qlearning = await QLearningAssistant.createInstance();
+  await qlearning.initialize();
+  return {
+    ...qlearning.agents,
+    QLearning: input => qlearning.processInput(input),
+  };
 };
 
 export { createAssistants };
