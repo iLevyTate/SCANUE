@@ -105,6 +105,9 @@
           <button id="currentTab" class="flex-1 py-2 px-4 text-center transition-colors duration-200 bg-white dark:bg-gray-800 text-primary dark:text-white">Current</button>
           <button id="historyTab" class="flex-1 py-2 px-4 text-center transition-colors duration-200">History</button>
         </div>
+        <p id="previewNotice" hidden class="mb-4 rounded-lg bg-blue-50 p-4 text-gray-800">
+          This is a static preview. <a class="underline" href="https://github.com/iLevyTate/SCANUE#running-the-project">Run SCANUE locally</a> to analyze text.
+        </p>
         <div id="currentContent">
           <div class="container-responsive flex flex-col gap-4">
             <div class="flex-grow relative">
@@ -183,7 +186,14 @@
       const loadingOverlay = document.getElementById('loading');
       const voiceInputBtn = document.getElementById('voiceInputBtn');
       const sentimentAnalysis = document.getElementById('sentimentAnalysis');
-      const sentimentMarker = document.querySelector('.sentiment-marker');
+      if (location.hostname.endsWith('.github.io') || location.protocol === 'file:') {
+        document.getElementById('previewNotice').hidden = false;
+        for (const control of [inputText, analyzeBtn, followUpBtn, voiceInputBtn]) {
+          control.disabled = true;
+          control.classList.add('opacity-50', 'cursor-not-allowed');
+        }
+        inputText.placeholder = 'Analysis is available on the local server.';
+      }
 
       let history = [];
       let conversationContext = [];
@@ -216,11 +226,7 @@
         hideError();
 
         try {
-          console.log('Sending request to /api/analyze'); // Updated log message
-          console.log('Input text:', text);
-          console.log('Context:', conversationContext);
-
-          const res = await fetch('/api/analyze', { // Changed from '/analyze' to '/api/analyze'
+          const res = await fetch('/api/analyze', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -231,10 +237,7 @@
             }),
           });
 
-          console.log('Response status:', res.status);
-
           const data = await res.json();
-          console.log('Response data:', data);
 
           if (!res.ok) {
             throw new Error(data.error || 'An unexpected error occurred');
@@ -247,11 +250,11 @@
             history.push({ input: text, output: data.response });
             updateHistoryLog();
           }
-          updateSentimentAnalysis(data.sentiment);
           followUpContainer.classList.remove('hidden');
+          return true;
         } catch (error) {
-          console.error('Error in analyzeText:', error);
           showError(error.message);
+          return false;
         } finally {
           hideLoading();
         }
@@ -266,10 +269,9 @@
         }
         analyzeBtn.disabled = true;
         resetBtn.disabled = true;
-        await analyzeText(inputTextValue);
+        if (await analyzeText(inputTextValue)) inputText.value = '';
         analyzeBtn.disabled = false;
         resetBtn.disabled = false;
-        inputText.value = '';
       });
 
       followUpBtn.addEventListener('click', async () => {
@@ -280,9 +282,8 @@
           return;
         }
         followUpBtn.disabled = true;
-        await analyzeText(followUpText, true);
+        if (await analyzeText(followUpText, true)) followUpInput.value = '';
         followUpBtn.disabled = false;
-        followUpInput.value = '';
       });
 
       resetBtn.addEventListener('click', () => {
@@ -414,9 +415,11 @@
           entry.className = 'bg-white dark:bg-gray-700 p-4 rounded-lg mb-4 shadow-md fade-in';
           entry.innerHTML = `
             <h3 class="text-lg font-semibold mb-2 text-primary dark:text-secondary">Analysis ${index + 1}</h3>
-            <p class="text-gray-600 dark:text-gray-400 mb-2"><strong>Input:</strong> ${item.input}</p>
-            <p class="text-gray-700 dark:text-gray-300"><strong>Output:</strong> ${item.output}</p>
+            <p class="text-gray-600 dark:text-gray-400 mb-2"><strong>Input:</strong> <span data-history-input></span></p>
+            <p class="text-gray-700 dark:text-gray-300"><strong>Output:</strong> <span data-history-output></span></p>
           `;
+          entry.querySelector('[data-history-input]').textContent = item.input;
+          entry.querySelector('[data-history-output]').textContent = item.output;
           historyLog.appendChild(entry);
         });
       }

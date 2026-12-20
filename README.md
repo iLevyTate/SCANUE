@@ -39,7 +39,7 @@ We have rebranded from SCANJS to SCANUE due to SCANJS being a deprecated project
 
 Ensure you have the following installed on your system:
 
-- Node.js (version 14 or later)
+- Node.js 22, 24 or 26
 - npm (Node Package Manager)
 
 ### Installation
@@ -49,17 +49,21 @@ Clone the repository and install the dependencies:
 ```bash
 git clone https://github.com/iLevyTate/scanue.git
 cd scanue
-npm install
+npm ci --ignore-scripts
 ```
 
 ### Running the Project
 
 To run the project locally:
 
-1. **Set up Environment Variables**: Create a `.env` file in the root directory with the following content:
+1. **Set up the API key.** Export `OPENAI_API_KEY` in your shell or create `.env.local` in the project root.
     ```env
     OPENAI_API_KEY=your_openai_api_key_here
     ```
+
+    Exported values take precedence. For each missing setting, SCANUE checks
+    `.env.local` first and then `.env` in the same project directory. Keep both
+    files private and restart the server after changing them.
 
 2. **Start the Server**:
     ```bash
@@ -72,7 +76,12 @@ To run the project locally:
 
 ### Example Usage
 
-After running the project, you can interact with the cognitive agents through the web interface. Enter text input for analysis and receive synthesized responses from the AI agents.
+The GitHub Pages dashboard is a static preview. Start the local server for analysis.
+Each submission sends the text to five specialist prompts through the OpenAI API.
+The app combines their responses locally. These API calls can incur charges.
+Use synthetic examples for demonstrations and keep personal data out of prompts.
+
+Run `npm test` for the offline checks. The tests use simulated responses and require no API key.
 
 ### Project Structure
 
@@ -80,16 +89,18 @@ After running the project, you can interact with the cognitive agents through th
 /scanue
   ├── .github
   │   └── workflows
-  │       └── deploy.yml
+  │       ├── ci.yml
+  │       └── static.yml
   ├── public
   │   └── index.html
-  ├── src
-  │   ├── main.js
-  │   ├── pfc.js
-  │   └── server.js
-  ├── test
-  │   └── assistantTest.test.js
-  ├── .env
+  ├── app.js
+  ├── environment.js
+  ├── main.js
+  ├── pfc.js
+  ├── qlearning.js
+  ├── server.js
+  ├── test/
+  ├── .env.local (optional, ignored)
   ├── .gitignore
   ├── package.json
   └── README.md

@@ -10,24 +10,10 @@ class SCAN {
   }
 
   async processInput(input) {
-    try {
-      if (!this.agents) {
-        await this.initialize();
-      }
-      const otherAgentOutputs = {
-        DLPFC: await this.agents.DLPFC.analyze(input),
-        VMPFC: await this.agents.VMPFC.analyze(input),
-        OFC: await this.agents.OFC.analyze(input),
-        MPFC: await this.agents.MPFC.analyze(input),
-        ACC: await this.agents.ACC.analyze(input),
-      };
-      const qLearningOutput = await this.agents.QLearning(input, otherAgentOutputs);
-      const unifiedOutput = this.unifyResults({ ...otherAgentOutputs, QLearning: qLearningOutput });
-      return unifiedOutput;
-    } catch (error) {
-      console.error('Error in processInput:', error);
-      throw error;
+    if (!this.agents) {
+      await this.initialize();
     }
+    return this.agents.QLearning(input);
   }
 
   unifyResults(results) {
